@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cooweb-vision",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "VisionHub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VisionHub"] }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "cooweb-vision-media" }],
+  "services": [{ "binding": "SELF", "service": "cooweb-vision" }],
+  "vars": {
+    "VISION_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "VISION_FALLBACK_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    "TTS_MODEL": "@cf/deepgram/aura-2-es",
+    "TTS_SPEAKER": "carina",
+    "PLATE_DEDUPE_SECONDS": "60"
+  }
+  // Secrets (wrangler secret put): INGEST_KEY, WEBHOOK_SECRET
+}
