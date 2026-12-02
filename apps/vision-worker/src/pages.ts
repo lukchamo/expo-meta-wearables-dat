@@ -152,7 +152,7 @@ function renderLive(){ const l = state.live[0]; if (!l) return;
 function evRow(e, isNew){ const val = e.kind === "plate" ? plate(e.value) : '<span class="chip">' + esc(MODE[e.mode] || e.mode) + '</span>';
   const conf = e.confidence != null ? ' · ' + Math.round(e.confidence * 100) + '%' : '';
   return '<div class="ev' + (e.alert ? ' alert' : '') + (isNew ? ' new' : '') + '">' + (e.image_key ? '<img loading="lazy" alt="" src="' + ORIGIN + '/media/' + esc(e.image_key) + '">' : '<div></div>') +
-    '<div><div>' + val + (e.alert ? ' <span class="chip" style="background:var(--bad);color:#fff">ALERTA</span>' : '') + '</div><div class="s">' + esc(e.kind === "plate" ? e.summary : (e.summary || e.value)) + '</div>' +
+    '<div><div>' + val + (e.alert ? ' <span class="chip" style="background:var(--bad);color:#fff">ALERTA</span>' : '') + '</div><div class="s">' + esc(e.kind === "plate" ? e.summary : e.kind === "texto" && e.value ? "«" + e.value.slice(0, 220) + "»" : (e.summary || e.value)) + '</div>' +
     '<div class="t">' + hhmm(e.ts) + ' · ' + esc(SRC[e.source] || e.source) + ' · ' + esc(e.device) + conf + ' · ' + esc(e.latency_ms) + ' ms</div></div>' +
     '<div class="act">' + (e.speech ? '<button class="btn" data-say="' + esc(e.id) + '" title="' + esc(e.speech) + '">▶ Voz</button>' : '') + '</div></div>'; }
 function renderEvents(newId){ $("events").innerHTML = state.events.length ? state.events.slice(0, 40).map((e) => evRow(e, e.id === newId)).join("") : '<div class="empty">Aún no hay detecciones.</div>'; }
@@ -254,7 +254,7 @@ async function start(){ if (!key) { alert("Introduce la clave de acceso"); retur
 function stop(){ running = false; clearTimeout(timer); if (stream) stream.getTracks().forEach((t) => t.stop()); $("go").textContent = "Empezar"; $("st").textContent = "Cámara apagada"; }
 $("go").onclick = () => running ? stop() : start().catch((e) => alert("No se pudo abrir la cámara: " + e.message));
 async function tick(){ if (!running) return; timer = setTimeout(tick, Number($("every").value)); if (busy) return; busy = true;
-  try { const v = $("v"), c = $("c"); const w = Math.min(1024, v.videoWidth || 1024); const h = Math.round(w * (v.videoHeight || 576) / (v.videoWidth || 1024));
+  try { const v = $("v"), c = $("c"); if (!v.videoWidth || v.readyState < 2) return; const w = Math.min(1024, v.videoWidth || 1024); const h = Math.round(w * (v.videoHeight || 576) / (v.videoWidth || 1024));
     c.width = w; c.height = h; c.getContext("2d").drawImage(v, 0, 0, w, h); const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.72));
     const fd = new FormData(); fd.append("frame", blob, "frame.jpg"); fd.append("mode", mode); fd.append("source", "web"); fd.append("device", device);
     const t0 = performance.now(); const r = await fetch("/api/frame", {method: "POST", headers: {"x-api-key": key}, body: fd}); const j = await r.json();

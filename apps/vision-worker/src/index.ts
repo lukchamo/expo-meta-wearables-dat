@@ -256,27 +256,36 @@ export default {
         return new Response(method === "HEAD" ? null : obj.body, {
           headers: {
             "content-type": "application/vnd.android.package-archive",
-            "content-disposition": `attachment; filename="${obj.customMetadata?.filename ?? "cooweb-vision.apk"}"`,
+            "content-disposition": `attachment; filename="${pathname === "/apk" ? "cooweb-vision.apk" : "cooweb-vision-gafas.apk"}"`,
             "content-length": String(obj.size),
             "cache-control": "no-store",
           },
         });
       }
       if (method === "GET" && pathname === "/api/apk") {
-        const [latest, glasses] = await Promise.all([
+        const [latest, glasses, metaObj] = await Promise.all([
           env.MEDIA.head("apk/latest.apk"),
           env.MEDIA.head("apk/glasses.apk"),
+          env.MEDIA.get("apk/meta.json"),
         ]);
-        const info = (o: R2Object | null, path: string) =>
+        // apk/meta.json: { latest: { version, build, buildUrl }, glasses: {...} } (written by the release step)
+        const meta = metaObj
+          ? ((await metaObj.json().catch(() => ({}))) as Record<string, Record<string, string>>)
+          : {};
+        const info = (o: R2Object | null, path: string, extra?: Record<string, string>) =>
           o
             ? {
                 url: `${url.origin}${path}`,
                 size: o.size,
                 uploaded: o.uploaded,
                 ...o.customMetadata,
+                ...extra,
               }
             : null;
-        return json({ latest: info(latest, "/apk"), glasses: info(glasses, "/apk/glasses") });
+        return json({
+          latest: info(latest, "/apk", meta.latest),
+          glasses: info(glasses, "/apk/glasses", meta.glasses),
+        });
       }
 
       // ---------------- Webhook inbox (verifies signature) ----------------

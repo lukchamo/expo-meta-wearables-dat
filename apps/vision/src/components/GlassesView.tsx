@@ -189,8 +189,8 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
               />
             </View>
             <Text style={styles.hint}>
-              Activa el Modo desarrollador en la app Meta AI (Ajustes → Gafas → Modo desarrollador).
-              ¿Sin gafas a mano?
+              En la app Meta AI: Ajustes → Información de la app → toca 5 veces la versión y activa
+              «Modo desarrollador». ¿Sin gafas a mano?
             </Text>
             <Btn
               label={mockId ? "Gafas simuladas activas" : "Simular gafas con la cámara del móvil"}
