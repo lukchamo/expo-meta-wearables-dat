@@ -248,7 +248,7 @@ function Main() {
         <Pill label={scanning ? "● Escaneando" : "En pausa"} color={scanning ? C.ok : C.muted} />
         {last ? <Pill label={`${last.roundTripMs} ms`} color={C.brand} icon="zap" /> : null}
       </View>
-      {mode === "placas" && <View style={styles.reticle} pointerEvents="none" />}
+      {mode === "placas" && scanning && <View style={styles.reticle} pointerEvents="none" />}
     </View>
   );
 
