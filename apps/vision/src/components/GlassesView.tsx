@@ -4,7 +4,7 @@
  */
 import type { PhotoData } from "expo-meta-wearables-dat";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { loadGlasses } from "../glasses";
 import { Btn, C, Pill } from "../theme";
@@ -18,6 +18,7 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
     const [busy, setBusy] = useState<string | null>(null);
     const [mockId, setMockId] = useState<string | null>(null);
 
+    const wearRef = useRef<ReturnType<typeof g.useMetaWearables> | null>(null);
     const wear = g.useMetaWearables({
       logLevel: "info",
       onPhotoCaptured: (photo) => {
@@ -26,12 +27,46 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
       },
       onRegistrationStateChange: (s) => onLog(`Gafas: registro → ${s}`),
       onStreamStateChange: (s) => onLog(`Gafas: stream → ${s}`),
-      onLinkStateChange: (id, s) => onLog(`Gafas ${id.slice(0, 6)}… → ${s}`),
+      onLinkStateChange: (id, s) => {
+        onLog(`Gafas ${id.slice(0, 6)}… → ${s}`);
+        wearRef.current?.refreshDevices().catch(() => {});
+      },
+      onDeviceSessionError: (_id, error, message) =>
+        onLog(`Gafas: sesión → ${error}${message ? ` (${message})` : ""}`),
       onStreamError: (e) => onLog(`Gafas: error de stream ${"type" in e ? e.type : ""}`),
     });
 
+    wearRef.current = wear;
     const streamRef = useRef(wear.streamState);
     streamRef.current = wear.streamState;
+    const sessionStatesRef = useRef(wear.deviceSessionStates);
+    sessionStatesRef.current = wear.deviceSessionStates;
+    const [status, setStatus] = useState<string | null>(null);
+
+    // The hook does not refresh `devices` on link changes nor the camera permission after the
+    // Meta AI flow. Re-read both from native: on link change, when returning to the app, and
+    // every 3 s while the setup screen is visible.
+    const { isConfigured, registrationState, refreshDevices, checkPermissionStatus } = wear;
+    const sync = useCallback(async () => {
+      if (!isConfigured || registrationState !== "registered") return;
+      await Promise.all([
+        refreshDevices().catch(() => {}),
+        checkPermissionStatus("camera").catch(() => {}),
+      ]);
+    }, [isConfigured, registrationState, refreshDevices, checkPermissionStatus]);
+
+    useEffect(() => {
+      sync();
+      if (wear.streamState === "streaming") return;
+      const timer = setInterval(sync, 3000);
+      const sub = AppState.addEventListener("change", (st) => {
+        if (st === "active") sync();
+      });
+      return () => {
+        clearInterval(timer);
+        sub.remove();
+      };
+    }, [sync, wear.streamState]);
 
     useImperativeHandle(
       ref,
@@ -74,18 +109,46 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
       [onLog]
     );
 
+    const waitForSession = async (id: string, timeoutMs: number) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeoutMs) {
+        const st = sessionStatesRef.current[id];
+        if (st === "started") return;
+        if (st === "stopped") throw new Error("La sesión con las gafas se cerró al arrancar.");
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      throw new Error(
+        "Las gafas no respondieron. Comprueba que estén encendidas, abiertas, puestas y conectadas en Meta AI."
+      );
+    };
+
     const startStream = () =>
       run("Conectar", async () => {
-        if (wear.permissionStatus !== "granted") {
-          const st = await wear.requestPermission("camera");
-          if (st !== "granted")
+        setStatus("Comprobando permiso de cámara…");
+        let perm = await wear.checkPermissionStatus("camera");
+        if (perm !== "granted") {
+          setStatus("Acepta el permiso en la app Meta AI y vuelve aquí…");
+          perm = await wear.requestPermission("camera");
+          if (perm !== "granted") perm = await wear.checkPermissionStatus("camera");
+          if (perm !== "granted")
             throw new Error("Las gafas necesitan permiso de cámara (acéptalo en la app Meta AI).");
         }
-        const id = await wear.createSession();
+        const devices = await wear.refreshDevices();
+        const target = devices.find((d) => d.linkState === "connected") ?? devices[0];
+        if (!target) throw new Error("No hay gafas emparejadas en Meta AI.");
+        if (target.compatibility === "deviceUpdateRequired")
+          throw new Error(
+            "Las gafas necesitan una actualización de firmware desde la app Meta AI."
+          );
+        setStatus(`Abriendo sesión con ${target.name}…`);
+        const id = await wear.createSession(target.identifier);
         setSessionId(id);
         await wear.startSession(id);
+        await waitForSession(id, 25_000);
+        setStatus("Iniciando vídeo de las gafas…");
         await wear.addStreamToSession(id, { resolution: "medium", frameRate: 15 });
-      });
+        setStatus(null);
+      }).finally(() => setStatus(null));
 
     const stopStream = () =>
       run("Detener", async () => {
@@ -133,7 +196,7 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
             <Step
               n={1}
               done={wear.registrationState === "registered"}
-              label={`Registrar app en Meta AI (${wear.registrationState})`}
+              label={`Registrar app en Meta AI (${wear.registrationState === "registered" ? "registrada" : wear.registrationState})`}
               action={
                 wear.registrationState !== "registered" ? (
                   <Btn
@@ -151,7 +214,13 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
               n={2}
               done={!!device && device.linkState === "connected"}
               label={
-                device ? `${device.name} · ${device.linkState}` : "Gafas encendidas y emparejadas"
+                device
+                  ? `${device.name} · ${LINK[device.linkState] ?? device.linkState}${
+                      device.compatibility === "deviceUpdateRequired"
+                        ? " · actualizar firmware"
+                        : ""
+                    }`
+                  : "Gafas encendidas y emparejadas"
               }
               action={
                 <Btn
@@ -165,7 +234,7 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
             <Step
               n={3}
               done={wear.permissionStatus === "granted"}
-              label={`Permiso de cámara de las gafas (${wear.permissionStatus})`}
+              label={`Permiso de cámara de las gafas (${wear.permissionStatus === "granted" ? "concedido" : "pendiente"})`}
               action={
                 wear.permissionStatus !== "granted" ? (
                   <Btn
@@ -188,6 +257,13 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
                 style={{ flex: 1 }}
               />
             </View>
+            {status ? <Text style={[styles.hint, { color: C.brand }]}>{status}</Text> : null}
+            {device && device.linkState !== "connected" ? (
+              <Text style={[styles.hint, { color: C.warn }]}>
+                Las gafas están desconectadas: sácalas del estuche, ábrelas y póntelas, con
+                Bluetooth activo y conectadas en la app Meta AI. El estado se actualiza solo.
+              </Text>
+            ) : null}
             <Text style={styles.hint}>
               En la app Meta AI: Ajustes → Información de la app → toca 5 veces la versión y activa
               «Modo desarrollador». Luego: Registrar → Pedir permiso → Conectar.
@@ -224,6 +300,12 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
     );
   }
 );
+
+const LINK: Record<string, string> = {
+  connected: "conectadas",
+  connecting: "conectando…",
+  disconnected: "desconectadas",
+};
 
 function Step({
   n,

@@ -151,6 +151,10 @@ export function useMetaWearables(options: UseMetaWearablesOptions = {}): UseMeta
       }),
 
       addListener("onLinkStateChange", (e) => {
+        // Keep `devices` in sync: native only emits onDevicesChange when the device set changes
+        setDevices((prev) =>
+          prev.map((d) => (d.identifier === e.deviceId ? { ...d, linkState: e.linkState } : d))
+        );
         callbacksRef.current.onLinkStateChange?.(e.deviceId, e.linkState);
       }),
 
@@ -325,9 +329,13 @@ export function useMetaWearables(options: UseMetaWearablesOptions = {}): UseMeta
       if (registrationStateRef.current !== "registered") {
         throw new Error("Must be registered before requesting permissions.");
       }
-      return nativeRequestPermission(permission);
+      const status = await nativeRequestPermission(permission);
+      if (permission === "camera") {
+        syncPermissionStatus(status);
+      }
+      return status;
     },
-    []
+    [syncPermissionStatus]
   );
 
   const getDevice = useCallback(async (identifier: DeviceIdentifier): Promise<Device | null> => {

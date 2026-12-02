@@ -486,6 +486,33 @@ describe("events", () => {
     expect(result.current.devices[0].compatibility).toBe("deviceUpdateRequired");
   });
 
+  it("onLinkStateChange updates device linkState in list", async () => {
+    const onLinkStateChange = jest.fn();
+    const { result } = renderHook(() => useMetaWearables({ autoConfig: false, onLinkStateChange }));
+    const listeners = getListeners();
+
+    await act(async () => {
+      listeners.onDevicesChange({
+        devices: [
+          {
+            identifier: "d1",
+            name: "Glasses",
+            compatibility: "compatible",
+            linkState: "disconnected",
+            deviceType: "rayBanMeta",
+          },
+        ],
+      });
+    });
+
+    await act(async () => {
+      listeners.onLinkStateChange({ deviceId: "d1", linkState: "connected" });
+    });
+
+    expect(result.current.devices[0].linkState).toBe("connected");
+    expect(onLinkStateChange).toHaveBeenCalledWith("d1", "connected");
+  });
+
   it("tracks streamState and calls user callbacks", async () => {
     const onStreamStateChange = jest.fn();
 
