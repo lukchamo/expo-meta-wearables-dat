@@ -74,6 +74,12 @@ npx eas-cli update --channel preview --environment preview   # OTA de JS sin rei
 
 ### Activar las gafas (perfil `preview-glasses`)
 
+> Estado: APK con gafas publicado en `/apk` y `/apk/glasses` (build `d508aca1`). Dos arreglos fueron necesarios:
+> el SDK se movió a `maven.pkg.github.com/meta/meta-wearables-dat-android` (la ruta `facebook/` da 404) y el
+> código Kotlin del módulo 1.3.0 no compilaba contra el SDK 0.6.0 publicado (`DatResult`, `addStream` como
+> extensión, `SessionError` en `core.types`, `services.camera`). La librería está corregida en `android/` y la
+> app aplica el mismo arreglo al paquete npm con `patch-package` (`apps/vision/patches/`).
+
 El SDK Android de Meta se descarga de GitHub Packages, que exige token aunque el paquete sea público. Crea en el proyecto EAS
 (`expo.dev → cooweb/cooweb-vision → Environment variables → preview`):
 
@@ -81,5 +87,4 @@ El SDK Android de Meta se descarga de GitHub Packages, que exige token aunque el
 - `GITHUB_TOKEN` = Personal Access Token (classic) con scope `read:packages` — visibilidad **Secret**
 
 Después lanza `preview-glasses`. En el móvil: app **Meta AI** → Ajustes → Información de la app → toca **5 veces** el número de versión y activa **Modo desarrollador**; y en CooWeb
-Vision → «Gafas Meta» → Registrar → Permiso → Conectar. Sin gafas, el botón «Simular gafas» usa el MockDeviceKit de Meta con la
-cámara trasera del móvil.
+Vision → «Gafas Meta» → Registrar → Permiso → Conectar. El MockDeviceKit de Meta («Simular gafas») solo funciona en builds de depuración.

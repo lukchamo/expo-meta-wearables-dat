@@ -190,15 +190,18 @@ export const GlassesView = forwardRef<CaptureHandle, { onLog: (msg: string) => v
             </View>
             <Text style={styles.hint}>
               En la app Meta AI: Ajustes → Información de la app → toca 5 veces la versión y activa
-              «Modo desarrollador». ¿Sin gafas a mano?
+              «Modo desarrollador». Luego: Registrar → Pedir permiso → Conectar.
             </Text>
-            <Btn
-              label={mockId ? "Gafas simuladas activas" : "Simular gafas con la cámara del móvil"}
-              icon="cpu"
-              busy={busy === "Simular"}
-              onPress={simulate}
-              disabled={!wear.isConfigured || !!mockId}
-            />
+            {/* Meta's MockDeviceKit is only available in debug builds */}
+            {__DEV__ ? (
+              <Btn
+                label={mockId ? "Gafas simuladas activas" : "Simular gafas con la cámara del móvil"}
+                icon="cpu"
+                busy={busy === "Simular"}
+                onPress={simulate}
+                disabled={!wear.isConfigured || !!mockId}
+              />
+            ) : null}
             {wear.configError ? (
               <Text style={[styles.hint, { color: C.bad }]}>{wear.configError.message}</Text>
             ) : null}

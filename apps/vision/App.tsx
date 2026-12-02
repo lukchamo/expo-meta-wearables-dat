@@ -244,10 +244,12 @@ function Main() {
       ) : (
         <GlassesView ref={captureRef} onLog={addLog} />
       )}
-      <View style={styles.hud} pointerEvents="none">
-        <Pill label={scanning ? "● Escaneando" : "En pausa"} color={scanning ? C.ok : C.muted} />
-        {last ? <Pill label={`${last.roundTripMs} ms`} color={C.brand} icon="zap" /> : null}
-      </View>
+      {(source === "phone" || scanning) && (
+        <View style={styles.hud} pointerEvents="none">
+          <Pill label={scanning ? "● Escaneando" : "En pausa"} color={scanning ? C.ok : C.muted} />
+          {last ? <Pill label={`${last.roundTripMs} ms`} color={C.brand} icon="zap" /> : null}
+        </View>
+      )}
       {mode === "placas" && scanning && <View style={styles.reticle} pointerEvents="none" />}
     </View>
   );
