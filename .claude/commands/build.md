@@ -43,5 +43,5 @@ echo "github_token=ghp_your_token_here" >> local.properties
 ## Common build issues
 
 - **Authentication error**: Ensure `GITHUB_TOKEN` is set or `github_token` in `local.properties`
-- **Missing repository**: Add the Maven repository for `https://maven.pkg.github.com/facebook/meta-wearables-dat-android` in `settings.gradle.kts`
+- **Missing repository**: Add the Maven repository for `https://maven.pkg.github.com/meta/meta-wearables-dat-android` in `settings.gradle.kts`
 - **Version not found**: Check available versions at [GitHub Packages](https://github.com/orgs/facebook/packages?repo_name=meta-wearables-dat-android)

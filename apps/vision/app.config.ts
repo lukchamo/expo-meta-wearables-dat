@@ -31,7 +31,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   updates: EAS_PROJECT_ID ? { url: `https://u.expo.dev/${EAS_PROJECT_ID}` } : undefined,
   android: {
     package: "co.cooweb.vision",
-    versionCode: 1,
+    versionCode: 2,
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#2563eb",
@@ -71,6 +71,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-build-properties", { android: { minSdkVersion: 31 } }],
     ...(GLASSES
       ? ([
+          // Meta moved the SDK repo to github.com/meta — rewrite the Maven URL of plugin 1.3.0.
+          // Listed first on purpose: Expo runs mods in reverse order, so this one runs last.
+          "./plugins/withMetaMavenRepo",
           [
             "expo-meta-wearables-dat",
             {
