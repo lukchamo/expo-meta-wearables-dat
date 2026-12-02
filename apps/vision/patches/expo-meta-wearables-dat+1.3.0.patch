@@ -1,0 +1,127 @@
+diff --git a/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/MockDeviceManager.kt b/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/MockDeviceManager.kt
+index 9bda3c7..5c655b6 100644
+--- a/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/MockDeviceManager.kt
++++ b/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/MockDeviceManager.kt
+@@ -104,14 +104,14 @@ object MockDeviceManager {
+     fun setCameraFeed(id: String, fileUrl: String) {
+         val device = getDevice(id)
+         val uri = parseUri(fileUrl)
+-        device.services.cameraKit.setCameraFeed(uri)
++        device.services.camera.setCameraFeed(uri)
+         logger.info("MockDeviceManager", "Set camera feed", mapOf("id" to id, "uri" to uri.toString()))
+     }
+ 
+     fun setCapturedImage(id: String, fileUrl: String) {
+         val device = getDevice(id)
+         val uri = parseUri(fileUrl)
+-        device.services.cameraKit.setCapturedImage(uri)
++        device.services.camera.setCapturedImage(uri)
+         logger.info("MockDeviceManager", "Set captured image", mapOf("id" to id, "uri" to uri.toString()))
+     }
+ 
+@@ -120,7 +120,7 @@ object MockDeviceManager {
+     fun setCameraFeedFromCamera(id: String, facing: String) {
+         val device = getDevice(id)
+         val cameraFacing = if (facing == "back") CameraFacing.BACK else CameraFacing.FRONT
+-        device.services.cameraKit.setCameraFeed(cameraFacing)
++        device.services.camera.setCameraFeed(cameraFacing)
+         logger.info("MockDeviceManager", "Set camera feed from camera", mapOf("id" to id, "facing" to facing))
+     }
+ 
+diff --git a/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/StreamSessionManager.kt b/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/StreamSessionManager.kt
+index 366b8cb..00c7d79 100644
+--- a/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/StreamSessionManager.kt
++++ b/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/StreamSessionManager.kt
+@@ -8,6 +8,8 @@ import android.graphics.Rect
+ import android.graphics.YuvImage
+ import androidx.exifinterface.media.ExifInterface
+ import com.meta.wearable.dat.camera.Stream
++import com.meta.wearable.dat.camera.addStream
++import com.meta.wearable.dat.camera.removeStream
+ import com.meta.wearable.dat.camera.types.CaptureError
+ import com.meta.wearable.dat.camera.types.PhotoData
+ import com.meta.wearable.dat.camera.types.StreamConfiguration
+@@ -81,7 +83,17 @@ object StreamSessionManager {
+             "compressVideo" to compressVideo
+         ))
+ 
+-        val stream = session.addStream(streamConfig)
++        // SDK 0.6.0: addStream is an extension in mwdat-camera returning a DatResult
++        val stream: Stream = session.addStream(streamConfig).fold(
++            onSuccess = { it },
++            onFailure = { error, cause ->
++                logger.error("StreamSession", "Failed to add stream", mapOf(
++                    "sessionId" to sessionId,
++                    "error" to error.toString()
++                ))
++                throw IllegalStateException("Could not add stream: $error", cause)
++            }
++        )
+         streams[sessionId] = stream
+ 
+         val currentScope = scope ?: throw IllegalStateException("Module scope not available")
+@@ -122,7 +134,15 @@ object StreamSessionManager {
+ 
+     fun removeStreamFromSession(sessionId: String) {
+         val session = WearablesManager.getSession(sessionId)
+-        session?.removeStream()
++        session?.removeStream()?.fold(
++            onSuccess = { },
++            onFailure = { error, _ ->
++                logger.error("StreamSession", "Failed to remove stream", mapOf(
++                    "sessionId" to sessionId,
++                    "error" to error.toString()
++                ))
++            }
++        )
+         destroyStream(sessionId)
+ 
+         emitEvent("onCapabilityStateChange", mapOf(
+@@ -145,7 +165,7 @@ object StreamSessionManager {
+             onSuccess = { photoData ->
+                 handlePhotoCapture(context, photoData, format)
+             },
+-            onFailure = { error ->
++            onFailure = { error, _ ->
+                 val msg = when (error) {
+                     is CaptureError.DeviceDisconnected -> "Device disconnected"
+                     is CaptureError.NotStreaming -> "Not streaming"
+diff --git a/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/WearablesManager.kt b/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/WearablesManager.kt
+index 06e4254..839cb2a 100644
+--- a/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/WearablesManager.kt
++++ b/node_modules/expo-meta-wearables-dat/android/src/main/java/expo/modules/emwdat/WearablesManager.kt
+@@ -5,7 +5,6 @@ import android.content.Context
+ import com.meta.wearable.dat.core.Wearables
+ import com.meta.wearable.dat.core.session.DeviceSessionState
+ import com.meta.wearable.dat.core.session.Session
+-import com.meta.wearable.dat.core.session.SessionError
+ import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
+ import com.meta.wearable.dat.core.selectors.SpecificDeviceSelector
+ import com.meta.wearable.dat.core.types.DeviceCompatibility
+@@ -15,6 +14,7 @@ import com.meta.wearable.dat.core.types.LinkState
+ import com.meta.wearable.dat.core.types.Permission
+ import com.meta.wearable.dat.core.types.PermissionStatus
+ import com.meta.wearable.dat.core.types.RegistrationState
++import com.meta.wearable.dat.core.types.SessionError
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Job
+ import kotlinx.coroutines.launch
+@@ -182,7 +182,17 @@ object WearablesManager {
+             AutoDeviceSelector()
+         }
+ 
+-        val session = Wearables.createSession(deviceSelector)
++        // SDK 0.6.0: createSession returns DatResult<Session, SessionError>
++        val session = Wearables.createSession(deviceSelector).fold(
++            onSuccess = { it },
++            onFailure = { error, cause ->
++                logger.error("Manager", "Failed to create session", mapOf(
++                    "error" to error.name,
++                    "cause" to (cause?.message ?: "")
++                ))
++                throw IllegalStateException("Could not create session: ${error.description}", cause)
++            }
++        )
+         val sessionId = UUID.randomUUID().toString()
+         sessions[sessionId] = session
+ 
