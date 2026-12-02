@@ -5,7 +5,6 @@ import android.content.Context
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.session.Session
-import com.meta.wearable.dat.core.session.SessionError
 import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
 import com.meta.wearable.dat.core.selectors.SpecificDeviceSelector
 import com.meta.wearable.dat.core.types.DeviceCompatibility
@@ -15,6 +14,7 @@ import com.meta.wearable.dat.core.types.LinkState
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.core.types.RegistrationState
+import com.meta.wearable.dat.core.types.SessionError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -182,7 +182,17 @@ object WearablesManager {
             AutoDeviceSelector()
         }
 
-        val session = Wearables.createSession(deviceSelector)
+        // SDK 0.6.0: createSession returns DatResult<Session, SessionError>
+        val session = Wearables.createSession(deviceSelector).fold(
+            onSuccess = { it },
+            onFailure = { error, cause ->
+                logger.error("Manager", "Failed to create session", mapOf(
+                    "error" to error.name,
+                    "cause" to (cause?.message ?: "")
+                ))
+                throw IllegalStateException("Could not create session: ${error.description}", cause)
+            }
+        )
         val sessionId = UUID.randomUUID().toString()
         sessions[sessionId] = session
 

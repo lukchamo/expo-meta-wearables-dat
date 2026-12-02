@@ -8,6 +8,8 @@ import android.graphics.Rect
 import android.graphics.YuvImage
 import androidx.exifinterface.media.ExifInterface
 import com.meta.wearable.dat.camera.Stream
+import com.meta.wearable.dat.camera.addStream
+import com.meta.wearable.dat.camera.removeStream
 import com.meta.wearable.dat.camera.types.CaptureError
 import com.meta.wearable.dat.camera.types.PhotoData
 import com.meta.wearable.dat.camera.types.StreamConfiguration
@@ -81,7 +83,17 @@ object StreamSessionManager {
             "compressVideo" to compressVideo
         ))
 
-        val stream = session.addStream(streamConfig)
+        // SDK 0.6.0: addStream is an extension in mwdat-camera returning a DatResult
+        val stream: Stream = session.addStream(streamConfig).fold(
+            onSuccess = { it },
+            onFailure = { error, cause ->
+                logger.error("StreamSession", "Failed to add stream", mapOf(
+                    "sessionId" to sessionId,
+                    "error" to error.toString()
+                ))
+                throw IllegalStateException("Could not add stream: $error", cause)
+            }
+        )
         streams[sessionId] = stream
 
         val currentScope = scope ?: throw IllegalStateException("Module scope not available")
@@ -122,7 +134,15 @@ object StreamSessionManager {
 
     fun removeStreamFromSession(sessionId: String) {
         val session = WearablesManager.getSession(sessionId)
-        session?.removeStream()
+        session?.removeStream()?.fold(
+            onSuccess = { },
+            onFailure = { error, _ ->
+                logger.error("StreamSession", "Failed to remove stream", mapOf(
+                    "sessionId" to sessionId,
+                    "error" to error.toString()
+                ))
+            }
+        )
         destroyStream(sessionId)
 
         emitEvent("onCapabilityStateChange", mapOf(
@@ -145,7 +165,7 @@ object StreamSessionManager {
             onSuccess = { photoData ->
                 handlePhotoCapture(context, photoData, format)
             },
-            onFailure = { error ->
+            onFailure = { error, _ ->
                 val msg = when (error) {
                     is CaptureError.DeviceDisconnected -> "Device disconnected"
                     is CaptureError.NotStreaming -> "Not streaming"
